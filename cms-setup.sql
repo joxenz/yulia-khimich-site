@@ -320,3 +320,17 @@ grant usage, select on sequence public.site_page_views_id_seq to service_role;
 
 -- Keep the rate-limit RPC callable only by the server role.
 grant execute on function public.consume_public_intake_limit(text, text, integer, integer) to service_role;
+
+
+-- Project workflow and lead management (idempotent follow-up).
+alter table public.site_projects add column if not exists work_status text not null default 'in_progress';
+alter table public.site_projects drop constraint if exists site_projects_work_status_check;
+alter table public.site_projects add constraint site_projects_work_status_check
+  check (work_status in ('planned','in_progress','completed','archived'));
+create index if not exists site_projects_work_status_idx on public.site_projects(work_status);
+
+drop policy if exists "Admin deletes leads" on public.site_leads;
+create policy "Admin deletes leads" on public.site_leads
+for delete to authenticated
+using (lower(coalesce((select auth.jwt())->>'email','')) = 'egorovkirill846@gmail.com');
+grant delete on public.site_leads to authenticated;
