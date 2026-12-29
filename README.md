@@ -1,36 +1,108 @@
 # YULIA KHIMICH — architecture studio
 
-A bilingual architecture studio landing page and private CMS for publishing 360° equirectangular tours.
+A bilingual architecture studio website with a private Supabase CMS and a public 360° tour viewer.
 
-## Files
-- `index.html` — public RU/EN homepage and published tour list.
-- `admin.html` — password-protected Supabase admin.
+## Project files
+
+- `index.html` — public Russian/English homepage.
+- `admin.html` — administrator sign-in, tour editor and CMS interface.
 - `tour.html` — public Pannellum 360° viewer.
-- `config.js` — Supabase project URL and browser publishable key.
-- `supabase-setup.sql` — original tour database, RLS and Storage policies.
-- `cms-setup.sql` — additive CMS migration for projects, materials, editable copy, leads, page views and the `site-media` bucket.
+- `config.js` — Supabase URL and browser-safe publishable key. Never put a secret/service-role key here.
+- `supabase-setup.sql` — original tour schema reference.
+- `cms-setup.sql` — readable copy of the additive CMS migration.
+- `supabase/migrations/` — versioned database migrations for future changes.
+- `supabase/config.toml` — Supabase CLI project configuration.
 
-## Deploy with GitHub Pages
+## Hosting
+
+The site is a static HTML/CSS/JS project and is published with GitHub Pages:
+
 1. Open repository **Settings → Pages**.
-2. Under Build and deployment choose **Deploy from a branch**.
-3. Select `main` and `/(root)`, then Save.
-4. The expected site address is `https://joxenz.github.io/yulia-khimich-site/`.
+2. Choose **Deploy from a branch**.
+3. Select `main` and `/(root)`.
+4. Save. The site URL is `https://joxenz.github.io/yulia-khimich-site/`.
 
-## Supabase configuration
-1. Confirm the project URL in Supabase **Settings → API**. If it differs from the URL in `config.js`, update that file.
-2. The publishable key in `config.js` is intended for browser use. Never expose a `service_role` or secret key.
-3. The SQL setup may already have been applied. Run `supabase-setup.sql` only if the schema and policies have not already been created; inspect existing policies first.
-4. In **Authentication → URL Configuration**, add `https://joxenz.github.io/yulia-khimich-site/**` to Redirect URLs. Keep the local Site URL if you use it during development.
-5. The admin email configured in `admin.html` must match the administrator Supabase Auth user. Passwords are managed by Supabase Auth and are not stored in this repository.
+## Supabase safety
 
-## Enable the full CMS (one-time setup)\n1. Open Supabase → SQL Editor → New query.\n2. Copy all of `cms-setup.sql` from this repository, paste it into the editor and run it. This migration is additive and does not drop or replace existing tours.\n3. In Authentication → URL Configuration, allow `https://joxenz.github.io/yulia-khimich-site/admin.html` as a redirect URL if you use password recovery.\n4. Open `/admin.html` and sign in as the configured administrator. The CMS includes projects, materials, media uploads, editable RU/EN copy, inquiries, basic page-view counts, password changes and the existing tour editor.\n5. Add and publish projects/materials in the admin panel. The homepage will show published database entries; if none exist, its current editorial demo content remains visible.\n\nThe inquiry form and page-view counter require the CMS migration. Supabase email delivery for password resets requires SMTP configuration for reliable delivery.\n\n## Publishing a tour
-1. Open `/admin.html` and sign in with the administrator email and Supabase password.
-2. Enter the project title and URL slug.
+The configured browser key is a publishable key and is expected to be visible to website visitors. Security must be enforced by Row Level Security (RLS), not by hiding this key.
+
+Never commit or share:
+- Supabase secret keys or legacy `service_role` keys;
+- database passwords;
+- local `.env` files;
+- access tokens or recovery links.
+
+The existing `tours` table and `tour-panoramas` bucket are separate from the CMS extension. The CMS migration is additive and does not drop, rename, truncate, or rewrite tour records or tour files.
+
+## Local developer setup
+
+Requirements: Node.js LTS and npm. Docker is needed only if you want to run the local Supabase stack.
+
+```bash
+npm install
+npx supabase --version
+npx supabase login
+npx supabase link --project-ref puapjuclhfxdyahzzeru
+```
+
+The CLI login and link commands authenticate your local CLI. Do not paste access tokens, database passwords or secret keys into chat.
+
+To run the local Supabase stack (requires Docker):
+
+```bash
+npx supabase start
+```
+
+To inspect the linked remote schema and generate local migration history, first review the proposed operation. A remote `db pull` changes local migration files and records schema history; do not run it until the project owner has approved that step.
+
+## Database migrations
+
+Migrations are stored in `supabase/migrations/` and are intended to be reviewed and applied in order.
+
+Useful commands:
+
+```bash
+npx supabase migration list --linked
+npx supabase db diff --linked
+npx supabase db push --dry-run --linked
+```
+
+**Do not run `db push` against the hosted project without a reviewed dry run and explicit approval.** A dry run is an inspection step; an actual push changes the remote database.
+
+The current CMS migration creates:
+- `site_projects` — bilingual portfolio projects;
+- `site_materials` — material/detail cards;
+- `site_content` — editable RU/EN text;
+- `site_leads` — contact form submissions;
+- `site_page_views` — basic page-view records;
+- `site-media` — public portfolio image bucket.
+
+It adds RLS policies scoped to the configured administrator email. The migration intentionally leaves `public.tours` and `tour-panoramas` untouched.
+
+## CMS migration review notes
+
+The public lead form and page-view counter currently use direct browser inserts. Field validation and RLS are included, but these endpoints are not a substitute for CAPTCHA and server-side rate limiting. Before promoting public lead intake and analytics to production, add a Supabase Edge Function (with CAPTCHA verification and rate limiting) and move anonymous inserts behind that function.
+
+The `site-media` bucket is public so published portfolio images can be displayed without a signed-in session. Upload, update and delete operations are restricted to the configured administrator.
+
+## Authentication
+
+The administrator email configured in `admin.html` must match the administrator's Supabase Auth user. In Supabase **Authentication → URL Configuration**, allow:
+
+`https://joxenz.github.io/yulia-khimich-site/admin.html`
+
+Password reset email delivery requires correctly configured SMTP for reliable production delivery.
+
+## Publishing a 360° tour
+
+1. Open `/admin.html` and sign in as the configured administrator.
+2. Enter a title and URL slug.
 3. Add each room as a separate equirectangular panorama (2:1 JPG, PNG or WebP).
-4. Add navigation hotspots between scenes. Yaw is horizontal and Pitch vertical, in degrees.
-5. Save as draft or publish. Published tours appear on the homepage and can be viewed without login.
+4. Add navigation hotspots between scenes.
+5. Save as a draft or publish. Published tours can be viewed without signing in.
 
 ## Notes
-- The viewer uses Pannellum via jsDelivr.
-- The homepage currently contains editorial placeholder project blocks; replace them with real project photographs and project details.
-- Review Supabase Storage file size limits and authentication settings before production use.
+
+- The 360° viewer uses Pannellum via jsDelivr.
+- The homepage retains its editorial portfolio placeholders until published CMS projects are available.
+- Review Supabase Storage limits, Auth settings and backups before the first production migration.
