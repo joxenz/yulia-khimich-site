@@ -1,3 +1,11 @@
+drop policy if exists "Public reads published projects" on public.site_projects;
+create policy "Public reads published projects" on public.site_projects
+for select to anon, authenticated using (published = true or lower(coalesce((select auth.jwt())->>'email','')) = 'egorovkirill846@gmail.com');
+
+drop policy if exists "Public reads published materials" on public.site_materials;
+create policy "Public reads published materials" on public.site_materials
+for select to anon, authenticated using (published = true or lower(coalesce((select auth.jwt())->>'email','')) = 'egorovkirill846@gmail.com');
+
 -- Reduce repeated JWT evaluation and avoid overlapping permissive SELECT policies.
 -- Admin SELECT access is already included in the public-read policies' admin predicate.
 
