@@ -136,7 +136,7 @@ create or replace function public.consume_public_intake_limit(
   p_ip_hash text, p_action text, p_window_seconds integer, p_max_requests integer
 )
 returns boolean language plpgsql security definer set search_path = ''
-as $
+as $$
 declare v_request_count integer;
 begin
   if p_ip_hash is null or length(p_ip_hash) <> 64
@@ -166,7 +166,7 @@ begin
   end if;
   return v_request_count is not null;
 end;
-$;
+$$;
 
 revoke all on function public.consume_public_intake_limit(text, text, integer, integer) from public, anon, authenticated;
 grant execute on function public.consume_public_intake_limit(text, text, integer, integer) to service_role;
