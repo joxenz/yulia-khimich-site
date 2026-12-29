@@ -62,12 +62,12 @@ Migrations are stored in `supabase/migrations/` and are intended to be reviewed 
 Useful commands:
 
 ```bash
-npx supabase migration list --linked
-npx supabase db diff --linked
-npx supabase db push --dry-run --linked
+npx supabase migration list --remote
+npx supabase db diff --remote
+npx supabase db push --dry-run --remote
 ```
 
-**Do not run `db push` against the hosted project without a reviewed dry run and explicit approval.** A dry run is an inspection step; an actual push changes the remote database.
+**Always inspect `db push --dry-run --remote` before applying a hosted migration.** The dry run is read-only; an actual push changes the remote database.
 
 The current CMS migration creates:
 - `site_projects` — bilingual portfolio projects;
@@ -79,9 +79,9 @@ The current CMS migration creates:
 
 It adds RLS policies scoped to the configured administrator email. The migration intentionally leaves `public.tours` and `tour-panoramas` untouched.
 
-## CMS migration review notes
+## Public intake and rate limiting
 
-The public lead form and page-view counter currently use direct browser inserts. Field validation and RLS are included, but these endpoints are not a substitute for CAPTCHA and server-side rate limiting. Before promoting public lead intake and analytics to production, add a Supabase Edge Function (with CAPTCHA verification and rate limiting) and move anonymous inserts behind that function.
+The public lead form and page-view counter call the `public-intake` Edge Function. It checks the browser origin and publishable key, validates payloads, uses a hidden honeypot field, and enforces server-side per-IP limits (3 leads per hour and 40 page views per minute). IP addresses are HMAC-hashed with the server-only Supabase secret key before storage; raw IP addresses are not saved. Anonymous roles have no direct INSERT policy on either table. This is a meaningful anti-abuse layer, but it is not a substitute for CAPTCHA; add Turnstile if the site begins receiving automated spam.
 
 The `site-media` bucket is public so published portfolio images can be displayed without a signed-in session. Upload, update and delete operations are restricted to the configured administrator.
 
