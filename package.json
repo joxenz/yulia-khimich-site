@@ -7,11 +7,11 @@
     "supabase:version": "supabase --version",
     "supabase:status": "supabase status",
     "supabase:diff": "supabase db diff",
-    "supabase:push:dry": "supabase db push --dry-run --linked",
+    "supabase:push:dry": "supabase db push --dry-run --remote",
     "check:js": "node scripts/check-inline-js.mjs",
     "test": "npm run check:js"
   },
   "devDependencies": {
-    "supabase": "latest"
+    "supabase": "3.8.0"
   }
 }
