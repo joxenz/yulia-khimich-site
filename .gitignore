@@ -1,0 +1,19 @@
+# Dependencies and local build output
+node_modules/
+dist/
+build/
+
+# Local Supabase state and generated files
+.supabase/
+supabase/.temp/
+supabase/.branches/
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.vscode/
