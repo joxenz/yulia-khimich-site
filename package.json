@@ -1,0 +1,15 @@
+{
+  "name": "yulia-khimich-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "YULIA KHIMICH architecture studio website and Supabase CMS",
+  "scripts": {
+    "supabase:version": "supabase --version",
+    "supabase:status": "supabase status",
+    "supabase:diff": "supabase db diff",
+    "supabase:push:dry": "supabase db push --dry-run --remote"
+  },
+  "devDependencies": {
+    "supabase": "latest"
+  }
+}
