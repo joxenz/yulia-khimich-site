@@ -1,5 +1,3 @@
-import { createClient } from "npm:@supabase/supabase-js@2.112.3";
-
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
 const publishableKeys = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}");
@@ -12,9 +10,6 @@ const allowedOrigins = new Set([
   "http://127.0.0.1:5500",
 ]);
 
-const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
 const encoder = new TextEncoder();
 
 function headers(origin: string) {
@@ -29,6 +24,24 @@ function headers(origin: string) {
 
 function json(body: Record<string, unknown>, status: number, origin: string, extra: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), { status, headers: { ...headers(origin), ...extra } });
+}
+
+async function postgrest(path: string, payload: Record<string, unknown>, prefer?: string) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    method: "POST",
+    headers: {
+      "apikey": SERVICE_KEY,
+      "Content-Type": "application/json",
+      ...(prefer ? { "Prefer": prefer } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  const responseText = await response.text();
+  return {
+    ok: response.ok,
+    data: responseText ? (() => { try { return JSON.parse(responseText); } catch { return responseText; } })() : null,
+    error: response.ok ? null : responseText.slice(0, 500),
+  };
 }
 
 async function hashIp(ip: string): Promise<string> {
@@ -90,20 +103,20 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Please check the form fields" }, 400, origin);
       }
 
-      const { data: allowed, error: limitError } = await admin.rpc("consume_public_intake_limit", {
+      const limit = await postgrest("rpc/consume_public_intake_limit", {
         p_ip_hash: ipHash, p_action: "lead", p_window_seconds: 3600, p_max_requests: 3,
       });
-      if (limitError) {
-        console.error("Lead rate-limit check failed:", limitError.message);
+      if (!limit.ok) {
+        console.error("Lead rate-limit check failed:", limit.error);
         return json({ error: "Service temporarily unavailable" }, 503, origin);
       }
-      if (allowed !== true) {
+      if (limit.data !== true) {
         return json({ error: "Too many requests. Please try again later." }, 429, origin, { "Retry-After": "3600" });
       }
 
-      const { error } = await admin.from("site_leads").insert({ name, email, phone, message });
-      if (error) {
-        console.error("Lead insert failed:", error.message);
+      const inserted = await postgrest("site_leads", { name, email, phone, message }, "return=minimal");
+      if (!inserted.ok) {
+        console.error("Lead insert failed:", inserted.error);
         return json({ error: "Unable to submit request" }, 500, origin);
       }
       return json({ ok: true }, 200, origin);
@@ -115,18 +128,18 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Invalid page path" }, 400, origin);
       }
 
-      const { data: allowed, error: limitError } = await admin.rpc("consume_public_intake_limit", {
+      const limit = await postgrest("rpc/consume_public_intake_limit", {
         p_ip_hash: ipHash, p_action: "view", p_window_seconds: 60, p_max_requests: 40,
       });
-      if (limitError) {
-        console.error("Page-view rate-limit check failed:", limitError.message);
+      if (!limit.ok) {
+        console.error("Page-view rate-limit check failed:", limit.error);
         return json({ error: "Service temporarily unavailable" }, 503, origin);
       }
-      if (allowed !== true) return json({ error: "Rate limit exceeded" }, 429, origin, { "Retry-After": "60" });
+      if (limit.data !== true) return json({ error: "Rate limit exceeded" }, 429, origin, { "Retry-After": "60" });
 
-      const { error } = await admin.from("site_page_views").insert({ page_path: pagePath });
-      if (error) {
-        console.error("Page-view insert failed:", error.message);
+      const inserted = await postgrest("site_page_views", { page_path: pagePath }, "return=minimal");
+      if (!inserted.ok) {
+        console.error("Page-view insert failed:", inserted.error);
         return json({ error: "Unable to record page view" }, 500, origin);
       }
       return json({ ok: true }, 200, origin);
