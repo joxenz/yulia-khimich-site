@@ -30,7 +30,7 @@ if (homepage.includes('from("site_leads").insert') || homepage.includes('from("s
   throw new Error("Homepage must not write directly to public intake tables.");
 }
 
-const migration = fs.readFileSync("supabase/migrations/20261229000000_create_site_cms.sql", "utf8");
+const migration = fs.readFileSync("supabase/migrations/20261229163528_create_site_cms.sql", "utf8");
 if (/\b(drop\s+table|truncate\s+table|alter\s+table\s+public\.tours)\b/i.test(migration)) {
   throw new Error("CMS migration must not modify the existing tours table.");
 }
