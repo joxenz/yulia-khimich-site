@@ -65,7 +65,7 @@ alter table public.site_page_views enable row level security;
 drop policy if exists "Public reads published projects" on public.site_projects;
 create policy "Public reads published projects" on public.site_projects
 for select to anon, authenticated
-using (published = true or (auth.role() = 'authenticated' and lower(coalesce(auth.jwt()->>'email','')) = 'egorovkirill846@gmail.com'));
+using (published = true or lower(coalesce(auth.jwt()->>'email','')) = 'egorovkirill846@gmail.com');
 
 drop policy if exists "Admin manages projects" on public.site_projects;
 create policy "Admin manages projects" on public.site_projects
@@ -76,7 +76,7 @@ with check (lower(coalesce(auth.jwt()->>'email','')) = 'egorovkirill846@gmail.co
 drop policy if exists "Public reads published materials" on public.site_materials;
 create policy "Public reads published materials" on public.site_materials
 for select to anon, authenticated
-using (published = true or (auth.role() = 'authenticated' and lower(coalesce(auth.jwt()->>'email','')) = 'egorovkirill846@gmail.com'));
+using (published = true or lower(coalesce(auth.jwt()->>'email','')) = 'egorovkirill846@gmail.com');
 
 drop policy if exists "Admin manages materials" on public.site_materials;
 create policy "Admin manages materials" on public.site_materials
@@ -94,18 +94,8 @@ for all to authenticated
 using (lower(coalesce(auth.jwt()->>'email','')) = 'egorovkirill846@gmail.com')
 with check (lower(coalesce(auth.jwt()->>'email','')) = 'egorovkirill846@gmail.com');
 
--- Public lead submission is constrained by field lengths and format.
--- Add CAPTCHA/server-side rate limiting before promoting the form to production.
+-- Anonymous clients cannot insert leads directly. The public-intake Edge Function validates fields and rate-limits submissions.
 drop policy if exists "Public can submit leads" on public.site_leads;
-create policy "Public can submit leads" on public.site_leads
-for insert to anon, authenticated
-with check (
-  char_length(trim(name)) between 1 and 120
-  and char_length(email) between 5 and 254
-  and email ~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$'
-  and char_length(phone) <= 40
-  and char_length(trim(message)) between 1 and 6000
-);
 
 drop policy if exists "Admin reads leads" on public.site_leads;
 create policy "Admin reads leads" on public.site_leads
@@ -118,16 +108,68 @@ for update to authenticated
 using (lower(coalesce(auth.jwt()->>'email','')) = 'egorovkirill846@gmail.com')
 with check (lower(coalesce(auth.jwt()->>'email','')) = 'egorovkirill846@gmail.com');
 
--- Direct public view inserts are temporary; replace with a rate-limited Edge Function for production.
+-- Anonymous clients cannot insert analytics rows directly. The public-intake Edge Function rate-limits writes.
 drop policy if exists "Public records page views" on public.site_page_views;
-create policy "Public records page views" on public.site_page_views
-for insert to anon, authenticated
-with check (char_length(page_path) between 1 and 500);
 
 drop policy if exists "Admin reads page views" on public.site_page_views;
 create policy "Admin reads page views" on public.site_page_views
 for select to authenticated
 using (lower(coalesce(auth.jwt()->>'email','')) = 'egorovkirill846@gmail.com');
+
+-- Private rate-limit state. Only the server-side Edge Function may execute the RPC.
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+grant usage on schema private to service_role;
+
+create table if not exists private.public_intake_rate_limits (
+  ip_hash text not null,
+  action text not null check (action in ('lead','view')),
+  window_started_at timestamptz not null,
+  request_count integer not null check (request_count >= 1),
+  primary key (ip_hash, action)
+);
+alter table private.public_intake_rate_limits enable row level security;
+revoke all on private.public_intake_rate_limits from public, anon, authenticated;
+grant select, insert, update, delete on private.public_intake_rate_limits to service_role;
+
+create or replace function public.consume_public_intake_limit(
+  p_ip_hash text, p_action text, p_window_seconds integer, p_max_requests integer
+)
+returns boolean language plpgsql security definer set search_path = ''
+as $
+declare v_request_count integer;
+begin
+  if p_ip_hash is null or length(p_ip_hash) <> 64
+     or p_action not in ('lead','view')
+     or p_window_seconds < 1 or p_window_seconds > 86400
+     or p_max_requests < 1 or p_max_requests > 1000 then
+    return false;
+  end if;
+
+  insert into private.public_intake_rate_limits as current_limit
+    (ip_hash, action, window_started_at, request_count)
+  values (p_ip_hash, p_action, pg_catalog.now(), 1)
+  on conflict (ip_hash, action) do update
+    set window_started_at = case
+          when current_limit.window_started_at + pg_catalog.make_interval(secs => p_window_seconds) <= pg_catalog.now()
+          then pg_catalog.now() else current_limit.window_started_at end,
+        request_count = case
+          when current_limit.window_started_at + pg_catalog.make_interval(secs => p_window_seconds) <= pg_catalog.now()
+          then 1 else current_limit.request_count + 1 end
+    where current_limit.window_started_at + pg_catalog.make_interval(secs => p_window_seconds) <= pg_catalog.now()
+       or current_limit.request_count < p_max_requests
+  returning request_count into v_request_count;
+
+  if (extract(epoch from now())::bigint % 3600) = 0 then
+    delete from private.public_intake_rate_limits
+    where window_started_at < pg_catalog.now() - interval '2 days';
+  end if;
+  return v_request_count is not null;
+end;
+$;
+
+revoke all on function public.consume_public_intake_limit(text, text, integer, integer) from public, anon, authenticated;
+grant execute on function public.consume_public_intake_limit(text, text, integer, integer) to service_role;
 
 -- A generic timestamp trigger for editable CMS records.
 create or replace function public.site_cms_set_updated_at()
