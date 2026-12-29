@@ -7,7 +7,8 @@ A bilingual architecture studio landing page and private CMS for publishing 360�
 - `admin.html` — password-protected Supabase admin.
 - `tour.html` — public Pannellum 360° viewer.
 - `config.js` — Supabase project URL and browser publishable key.
-- `supabase-setup.sql` — database, RLS and Storage policies.
+- `supabase-setup.sql` — original tour database, RLS and Storage policies.
+- `cms-setup.sql` — additive CMS migration for projects, materials, editable copy, leads, page views and the `site-media` bucket.
 
 ## Deploy with GitHub Pages
 1. Open repository **Settings → Pages**.
@@ -22,7 +23,7 @@ A bilingual architecture studio landing page and private CMS for publishing 360�
 4. In **Authentication → URL Configuration**, add `https://joxenz.github.io/yulia-khimich-site/**` to Redirect URLs. Keep the local Site URL if you use it during development.
 5. The admin email configured in `admin.html` must match the administrator Supabase Auth user. Passwords are managed by Supabase Auth and are not stored in this repository.
 
-## Publishing a tour
+## Enable the full CMS (one-time setup)\n1. Open Supabase → SQL Editor → New query.\n2. Copy all of `cms-setup.sql` from this repository, paste it into the editor and run it. This migration is additive and does not drop or replace existing tours.\n3. In Authentication → URL Configuration, allow `https://joxenz.github.io/yulia-khimich-site/admin.html` as a redirect URL if you use password recovery.\n4. Open `/admin.html` and sign in as the configured administrator. The CMS includes projects, materials, media uploads, editable RU/EN copy, inquiries, basic page-view counts, password changes and the existing tour editor.\n5. Add and publish projects/materials in the admin panel. The homepage will show published database entries; if none exist, its current editorial demo content remains visible.\n\nThe inquiry form and page-view counter require the CMS migration. Supabase email delivery for password resets requires SMTP configuration for reliable delivery.\n\n## Publishing a tour
 1. Open `/admin.html` and sign in with the administrator email and Supabase password.
 2. Enter the project title and URL slug.
 3. Add each room as a separate equirectangular panorama (2:1 JPG, PNG or WebP).
